@@ -1,7 +1,8 @@
 'use client'
 
-import React from 'react'
+import React, { useState, useEffect } from 'react'
 import { SquareConstraint } from '@/utils/packingAlgorithm'
+import { PresetManager, GridPreset } from '@/utils/presetManager'
 
 interface ControlPanelProps {
   gridSize: number
@@ -15,6 +16,8 @@ interface ControlPanelProps {
   onSolve: () => void
   onClear: () => void
   isLoading: boolean
+  currentGrid: boolean[][]
+  onLoadPreset: (preset: GridPreset) => void
 }
 
 const ControlPanel: React.FC<ControlPanelProps> = ({
@@ -28,8 +31,58 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
   onFillRemainingSpaceChange,
   onSolve,
   onClear,
-  isLoading
+  isLoading,
+  currentGrid,
+  onLoadPreset
 }) => {
+  const [presets, setPresets] = useState<GridPreset[]>([])
+  const [showSaveDialog, setShowSaveDialog] = useState(false)
+  const [newPresetName, setNewPresetName] = useState('')
+  const [saveError, setSaveError] = useState('')
+
+  // Load presets on component mount
+  useEffect(() => {
+    setPresets(PresetManager.getPresets())
+  }, [])
+
+  const handleSavePreset = () => {
+    setSaveError('')
+    
+    if (!PresetManager.isValidPresetName(newPresetName)) {
+      setSaveError('Please enter a valid preset name (1-50 characters)')
+      return
+    }
+
+    // Check if name already exists
+    const existingPresets = PresetManager.getPresets()
+    if (existingPresets.some(preset => preset.name.toLowerCase() === newPresetName.toLowerCase())) {
+      setSaveError('A preset with this name already exists')
+      return
+    }
+
+    try {
+      const savedPreset = PresetManager.savePreset(newPresetName, currentGrid, gridSize)
+      setPresets([...presets, savedPreset])
+      setNewPresetName('')
+      setShowSaveDialog(false)
+      setSaveError('')
+    } catch (error) {
+      setSaveError('Failed to save preset. Please try again.')
+    }
+  }
+
+  const handleDeletePreset = (id: string) => {
+    PresetManager.deletePreset(id)
+    setPresets(presets.filter(preset => preset.id !== id))
+  }
+
+  const handleLoadPreset = (preset: GridPreset) => {
+    onLoadPreset(preset)
+  }
+
+  const isGridEmpty = () => {
+    return currentGrid.every(row => row.every(cell => !cell))
+  }
   const addConstraint = () => {
     const newConstraint: SquareConstraint = {
       size: 2,
@@ -203,12 +256,125 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
         </label>
       </div>
 
+      {/* Preset Management */}
+      <div className="space-y-4">
+        <div className="flex justify-between items-center">
+          <div>
+            <label className="text-sm font-medium text-slate-700">Grid Presets</label>
+            <p className="text-xs text-slate-500">Save and load your grid configurations</p>
+          </div>
+          <button
+            onClick={() => setShowSaveDialog(true)}
+            disabled={isGridEmpty()}
+            className="px-3 py-1.5 text-xs bg-gradient-to-r from-green-500 to-emerald-600 text-white rounded-lg hover:from-green-600 hover:to-emerald-700 transition-all duration-200 font-medium shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            💾 Save
+          </button>
+        </div>
+
+        {/* Save Dialog */}
+        {showSaveDialog && (
+          <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+            <div>
+              <label className="block text-xs text-slate-600 font-medium mb-1">Preset Name</label>
+              <input
+                type="text"
+                value={newPresetName}
+                onChange={(e) => setNewPresetName(e.target.value)}
+                placeholder="Enter preset name..."
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent text-slate-900"
+                maxLength={50}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    handleSavePreset()
+                  } else if (e.key === 'Escape') {
+                    setShowSaveDialog(false)
+                    setNewPresetName('')
+                    setSaveError('')
+                  }
+                }}
+              />
+              {saveError && (
+                <p className="text-xs text-red-600 mt-1">{saveError}</p>
+              )}
+            </div>
+            <div className="flex space-x-2">
+              <button
+                onClick={handleSavePreset}
+                className="flex-1 px-3 py-2 text-xs bg-green-600 text-white rounded-lg hover:bg-green-700 transition-all duration-200 font-medium"
+              >
+                Save Preset
+              </button>
+              <button
+                onClick={() => {
+                  setShowSaveDialog(false)
+                  setNewPresetName('')
+                  setSaveError('')
+                }}
+                className="flex-1 px-3 py-2 text-xs bg-slate-300 text-slate-700 rounded-lg hover:bg-slate-400 transition-all duration-200 font-medium"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Presets List */}
+        {presets.length === 0 ? (
+          <div className="p-4 border-2 border-dashed border-slate-200 rounded-xl text-center bg-slate-50/50">
+            <svg className="w-8 h-8 text-slate-400 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+            </svg>
+            <p className="text-sm text-slate-600 font-medium">No saved presets</p>
+            <p className="text-xs text-slate-500">Draw a shape and click "Save" to create your first preset</p>
+          </div>
+        ) : (
+          <div className="space-y-2 max-h-48 overflow-y-auto">
+            {presets.map((preset) => (
+              <div key={preset.id} className="p-3 bg-slate-50 rounded-lg border border-slate-200 hover:bg-slate-100 transition-all duration-200">
+                <div className="flex items-center justify-between">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center space-x-2">
+                      <div className="w-4 h-4 bg-gradient-to-r from-blue-500 to-purple-600 rounded-sm flex-shrink-0"></div>
+                      <span className="text-sm font-medium text-slate-800 truncate">{preset.name}</span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {preset.gridSize}×{preset.gridSize} • {new Date(preset.createdAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <div className="flex items-center space-x-1">
+                    <button
+                      onClick={() => handleLoadPreset(preset)}
+                      className="p-1.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-md transition-all duration-200"
+                      title="Load preset"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                      </svg>
+                    </button>
+                    <button
+                      onClick={() => handleDeletePreset(preset.id)}
+                      className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-all duration-200"
+                      title="Delete preset"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Action Buttons */}
       <div className="space-y-3 pt-4 border-t border-slate-200">
         <button
           onClick={onSolve}
           disabled={isLoading}
-          className="btn-primary w-full disabled:opacity-50 disabled:cursor-not-allowed relative"
+          className="btn-primary w-full disabled:opacity-50 disabled:cursor-not-allowed relative flex items-center justify-center"
         >
           {isLoading ? (
             <>
@@ -230,7 +396,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
         
         <button
           onClick={onClear}
-          className="btn-secondary w-full"
+          className="btn-secondary w-full flex items-center justify-center"
         >
           <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />

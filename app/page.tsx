@@ -4,6 +4,7 @@ import React, { useState, useCallback } from 'react'
 import Grid, { ResultSquare } from '@/components/Grid'
 import ControlPanel from '@/components/ControlPanel'
 import { optimizeSquarePacking, PackingResult, SquareConstraint } from '@/utils/packingAlgorithm'
+import { GridPreset } from '@/utils/presetManager'
 
 export default function Home() {
   const [gridSize, setGridSize] = useState(30)
@@ -71,6 +72,29 @@ export default function Home() {
     setPackingResult(null)
   }, [gridSize])
 
+  const handleLoadPreset = useCallback((preset: GridPreset) => {
+    // If preset has different grid size, update the grid size first
+    if (preset.gridSize !== gridSize) {
+      setGridSize(preset.gridSize)
+    }
+
+    // Create new grids with the preset size
+    const newInputGrid = Array(preset.gridSize).fill(null).map(() => Array(preset.gridSize).fill(false))
+    const newResultGrid = Array(preset.gridSize).fill(null).map(() => Array(preset.gridSize).fill(false))
+    
+    // Copy preset data
+    for (let i = 0; i < preset.gridSize; i++) {
+      for (let j = 0; j < preset.gridSize; j++) {
+        newInputGrid[i][j] = preset.grid[i][j]
+      }
+    }
+    
+    setInputGrid(newInputGrid)
+    setResultGrid(newResultGrid)
+    setResultSquares([])
+    setPackingResult(null)
+  }, [gridSize])
+
   return (
     <div className="min-h-screen">
       {/* Modern Navigation Bar */}
@@ -86,7 +110,7 @@ export default function Home() {
               <span className="text-xl font-semibold text-white">Grid Packer</span>
             </div>
             <div className="hidden md:flex items-center space-x-6">
-              <span className="text-sm text-white/70">v1.0</span>
+              <span className="text-sm text-white/70">v1.1</span>
             </div>
           </div>
         </div>
@@ -195,6 +219,8 @@ export default function Home() {
               onSolve={handleSolve}
               onClear={handleClear}
               isLoading={isLoading}
+              currentGrid={inputGrid}
+              onLoadPreset={handleLoadPreset}
             />
           </div>
         </div>
@@ -202,7 +228,7 @@ export default function Home() {
         {/* Modern Footer */}
         <footer className="text-center mt-20 pb-12">
           <div className="max-w-2xl mx-auto">
-            <p className="text-white/80 mb-4">
+            {/* <p className="text-white/80 mb-4">
               Draw your shape on the input grid, configure your optimization settings, and click "Solve Packing" to see the intelligent solution.
             </p>
             <div className="flex items-center justify-center space-x-6 text-sm text-white/60">
@@ -211,7 +237,7 @@ export default function Home() {
               <span>Powered by Advanced Algorithms</span>
               <span>•</span>
               <span>Modern Design</span>
-            </div>
+            </div> */}
           </div>
         </footer>
       </div>
